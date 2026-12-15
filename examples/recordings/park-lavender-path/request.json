@@ -1,0 +1,51 @@
+{
+  "schema": "jit-world-request-v1",
+  "request_id": "park-lavender-path",
+  "prompt": "A continuous photorealistic first-person walk on a pale gravel path in a quiet public park on a clear autumn morning. A golden maple tree stands on the left, and a low sandstone planter filled with purple lavender stands beside the path on the right. Green lawns and a small shrub border the path, with a smaller rust-red maple in the background. Walk forward at a natural pace and glance gently to the right toward the planter. All scenery is stationary.",
+  "objects": [
+    {
+      "track_id": "far-tree-crown",
+      "description": "rust-red ornamental maple canopy"
+    },
+    {
+      "track_id": "far-tree-trunk",
+      "description": "slim ornamental tree trunk"
+    },
+    {
+      "track_id": "lavender",
+      "description": "purple lavender flowers in the planter"
+    },
+    {
+      "track_id": "left-shrub",
+      "description": "round clipped green shrub"
+    },
+    {
+      "track_id": "maple-crown",
+      "description": "golden-leaved maple tree canopy"
+    },
+    {
+      "track_id": "maple-trunk",
+      "description": "maple tree trunk"
+    },
+    {
+      "track_id": "path",
+      "description": "continuous pale gravel footpath"
+    },
+    {
+      "track_id": "planter",
+      "description": "low rectangular pale sandstone planter"
+    },
+    {
+      "track_id": "terrain:park-lavender-path",
+      "description": "ground"
+    }
+  ],
+  "annotation": "annotation.json",
+  "reference_image": "reference/reference.png",
+  "seed": 42,
+  "fps": 24,
+  "width": 832,
+  "height": 480,
+  "video_frames": 119,
+  "blocks": 7
+}

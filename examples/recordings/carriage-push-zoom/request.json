@@ -1,0 +1,167 @@
+{
+  "schema": "jit-world-request-v1",
+  "request_id": "carriage-push-zoom",
+  "prompt": "A continuous cinematic dolly zoom in a deep red upright vintage suitcase centered on the aisle floor of an empty midnight railway carriage. Two rows of dark teal seats, amber brass reading lights, blue night beyond the windows, a lit door at the far end. Maintain precisely the same subject size and shape while the background perspective changes. No people, cuts, or overlays.",
+  "objects": [
+    {
+      "track_id": "ceiling",
+      "description": "train carriage ceiling"
+    },
+    {
+      "track_id": "left-wall",
+      "description": "train carriage wall"
+    },
+    {
+      "track_id": "rear",
+      "description": "train carriage end wall"
+    },
+    {
+      "track_id": "rear-door",
+      "description": "train gangway door"
+    },
+    {
+      "track_id": "right-wall",
+      "description": "train carriage wall"
+    },
+    {
+      "track_id": "seat--1-0",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat--1-1",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat--1-2",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat--1-3",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat--1-4",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat--1-5",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat--1-6",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat--1-7",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat-1-0",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat-1-1",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat-1-2",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat-1-3",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat-1-4",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat-1-5",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat-1-6",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "seat-1-7",
+      "description": "upright teal train seat"
+    },
+    {
+      "track_id": "suitcase",
+      "description": "dark red upright suitcase"
+    },
+    {
+      "track_id": "window--1-0",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window--1-1",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window--1-2",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window--1-3",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window--1-4",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window--1-5",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window--1-6",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window--1-7",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window-1-0",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window-1-1",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window-1-2",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window-1-3",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window-1-4",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window-1-5",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window-1-6",
+      "description": "dark blue train window"
+    },
+    {
+      "track_id": "window-1-7",
+      "description": "dark blue train window"
+    }
+  ],
+  "annotation": "annotation.json",
+  "reference_image": "reference/reference.png",
+  "seed": 42,
+  "fps": 24,
+  "width": 832,
+  "height": 480,
+  "video_frames": 119,
+  "blocks": 7
+}

@@ -1,0 +1,301 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Explore a box world · JiT-World</title>
+<style>
+  :root { color-scheme: dark; font-family: "Inter", system-ui, sans-serif; }
+  body { margin: 0; background: #101719; color: #eef3ee; }
+  main { width: min(900px, calc(100% - 32px)); margin: 5vh auto; }
+  h1 { font-size: clamp(24px, 4vw, 36px); }
+  form { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+  input, button { padding: .65rem .85rem; font: inherit; border: 1px solid #677772; border-radius: 6px; }
+  input { flex: 1 1 16rem; } button { background: #c3dfbc; color: #17251a; cursor: pointer; }
+  canvas { display: block; background: #1c2729; width: 100%; height: auto; margin: 16px 0; border-radius: 8px; cursor: grab; touch-action: none; }
+  #render-stats { margin: -4px 0 0; font-size: .875rem; }
+  p { color: #c0d0ca; }
+</style>
+<main>
+  <h1>Explore a box world</h1>
+  <form id="setup"><label for="prompt">Scene</label>
+    <input id="prompt" required maxlength="2000" value="A grassland path leads to a freshwater lake.">
+    <button>Start exploration</button>
+  </form>
+  <p id="status" role="status">Mouse to look · W / A / S / D to move</p>
+  <canvas id="view" tabindex="0" width="416" height="240" aria-label="First-person view of the box world"></canvas>
+  <p id="render-stats" hidden></p>
+</main>
+<script>
+const form = document.querySelector('form');
+const statusLine = document.querySelector('#status');
+const canvas = document.querySelector('canvas');
+const stats = document.querySelector('#render-stats');
+const gl = canvas.getContext('webgl');
+const context = gl ? null : canvas.getContext('2d');
+const keys = new Set();
+const controls = new Set(['KeyW', 'KeyS', 'KeyA', 'KeyD']);
+const page = new URL(location.href);
+let ready = false;
+let pose;
+let drag;
+
+function controlHint() {
+  return document.pointerLockElement === canvas
+    ? 'Mouse to look · W / A / S / D to move · Esc to release the mouse'
+    : 'Click the view to capture the mouse or drag to look · W / A / S / D to move';
+}
+
+window.addEventListener('keydown', event => {
+  if (ready && controls.has(event.code) && !event.metaKey && !event.ctrlKey && !event.altKey) {
+    event.preventDefault();
+    keys.add(event.code);
+  }
+});
+window.addEventListener('keyup', event => keys.delete(event.code));
+window.addEventListener('blur', () => keys.clear());
+
+function look(dx, dy) {
+  if (!ready || (!dx && !dy)) return;
+  pose.yaw += dx * 0.0028;
+  pose.pitch = Math.max(-80, Math.min(80, pose.pitch - dy * 0.16));
+}
+
+canvas.addEventListener('pointerdown', event => {
+  if (!ready || event.button !== 0 || document.pointerLockElement === canvas) return;
+  canvas.focus();
+  canvas.setPointerCapture(event.pointerId);
+  drag = {x: event.clientX, y: event.clientY, moved: false};
+});
+
+canvas.addEventListener('pointermove', event => {
+  if (!drag) return;
+  const dx = event.clientX - drag.x;
+  const dy = event.clientY - drag.y;
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  drag.moved ||= Boolean(dx || dy);
+  look(dx, dy);
+});
+
+canvas.addEventListener('pointerup', async () => {
+  const click = drag && !drag.moved;
+  drag = undefined;
+  if (click && canvas.requestPointerLock) {
+    try {
+      await canvas.requestPointerLock();
+    } catch {
+      statusLine.textContent = 'Drag to look · W / A / S / D to move';
+    }
+  }
+});
+canvas.addEventListener('pointercancel', () => { drag = undefined; });
+document.addEventListener('mousemove', event => {
+  if (document.pointerLockElement === canvas) look(event.movementX, event.movementY);
+});
+document.addEventListener('pointerlockchange', () => {
+  if (ready) statusLine.textContent = controlHint();
+});
+
+async function request(path, payload) {
+  const options = payload ? {
+    method: 'POST',
+    headers: {'Content-Type': 'application/json'},
+    body: JSON.stringify(payload)
+  } : {};
+  const response = await fetch('/live/' + path, options);
+  if (!response.ok) throw new Error(await response.text());
+  return response;
+}
+
+function makeRenderer(gl) {
+  const program = gl.createProgram();
+  const shaders = [
+    [gl.VERTEX_SHADER, `
+      attribute vec3 point, tint;
+      uniform vec3 eye, right, up, forward;
+      uniform vec2 scale;
+      uniform float farPlane;
+      varying mediump vec3 color;
+      void main() {
+        const float nearPlane = 0.05;
+        vec3 delta = point - eye;
+        float depth = dot(delta, forward);
+        float z = ((farPlane + nearPlane) * depth - 2.0 * nearPlane * farPlane)
+          / (farPlane - nearPlane);
+        gl_Position = vec4(dot(delta, right) * scale.x, dot(delta, up) * scale.y, z, depth);
+        color = tint;
+      }
+    `],
+    [gl.FRAGMENT_SHADER, `
+      varying mediump vec3 color;
+      void main() { gl_FragColor = vec4(color, 1.0); }
+    `]
+  ];
+  for (const [kind, source] of shaders) {
+    const shader = gl.createShader(kind);
+    gl.shaderSource(shader, source);
+    gl.compileShader(shader);
+    if (!gl.getShaderParameter(shader, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(shader));
+    gl.attachShader(program, shader);
+    gl.deleteShader(shader);
+  }
+  gl.linkProgram(program);
+  if (!gl.getProgramParameter(program, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(program));
+  gl.useProgram(program);
+  const uniforms = Object.fromEntries(['eye', 'right', 'up', 'forward', 'scale', 'farPlane']
+    .map(name => [name, gl.getUniformLocation(program, name)]));
+  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+  for (const [name, offset] of [['point', 0], ['tint', 12]]) {
+    const location = gl.getAttribLocation(program, name);
+    gl.enableVertexAttribArray(location);
+    gl.vertexAttribPointer(location, 3, gl.FLOAT, false, 24, offset);
+  }
+  canvas.width = 832;
+  canvas.height = 480;
+  gl.viewport(0, 0, canvas.width, canvas.height);
+  gl.enable(gl.DEPTH_TEST);
+  const focal = 1 / Math.tan(73 * Math.PI / 360);
+  gl.uniform2f(uniforms.scale, focal, focal * canvas.width / canvas.height);
+  let vertexCount = 0;
+
+  return {
+    update(view) {
+      const bytes = Uint8Array.from(atob(view.vertices), character => character.charCodeAt(0));
+      const vertices = new Float32Array(bytes.buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, vertices, gl.STATIC_DRAW);
+      vertexCount = vertices.length / 6;
+      gl.clearColor(...view.sky_color.map(channel => channel / 255), 1);
+      gl.uniform1f(uniforms.farPlane, view.distance);
+    },
+    draw(pose, fx, fy) {
+      const pitch = pose.pitch * Math.PI / 180;
+      const sinPitch = Math.sin(pitch);
+      const cosPitch = Math.cos(pitch);
+      gl.uniform3f(uniforms.eye, pose.x, pose.y, pose.z);
+      gl.uniform3f(uniforms.right, fy, -fx, 0);
+      gl.uniform3f(uniforms.up, -fx * sinPitch, -fy * sinPitch, cosPitch);
+      gl.uniform3f(uniforms.forward, fx * cosPitch, fy * cosPitch, sinPitch);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.drawArrays(gl.TRIANGLES, 0, vertexCount);
+    }
+  };
+}
+
+function showProgress(progress) {
+  statusLine.textContent = 'Building the starting area: ' + progress.starting_ready_chunks
+    + ' / ' + progress.starting_chunks.length;
+  if (progress.errors.length) statusLine.textContent += ' · ' + progress.errors.join(', ');
+}
+
+async function explore(world, opening, position) {
+  const [start, next] = opening.waypoints_xy_m;
+  const [x, y] = position || start;
+  pose = {x, y, z: 1.65, yaw: Math.atan2(next[0] - start[0], next[1] - start[1]), pitch: -3};
+  const renderer = gl && makeRenderer(gl);
+  let revision = null;
+  let distance;
+  let pending = false;
+  let error;
+  let last = performance.now();
+  let requestedAt = -Infinity;
+  let statsAt = last;
+  let frames = 0;
+
+  async function refresh(payload) {
+    const frame = await request(renderer ? 'geometry' : 'view', payload);
+    if (renderer) {
+      const view = await frame.json();
+      if (!view.startup_ready) return showProgress(view);
+      if (view.revision !== undefined) {
+        renderer.update(view);
+        revision = view.revision;
+        distance = view.distance;
+      }
+      pose.z = view.eye_height;
+    } else {
+      if (!frame.headers.get('content-type').startsWith('image/')) return showProgress(await frame.json());
+      const bitmap = await createImageBitmap(await frame.blob());
+      context.drawImage(bitmap, 0, 0);
+      bitmap.close();
+    }
+    if (!ready) statusLine.textContent = controlHint();
+    ready = true;
+  }
+
+  while (true) {
+    const now = await new Promise(resolve => requestAnimationFrame(resolve));
+    if (error) throw error;
+    const elapsed = Math.min((now - last) / 1000, 0.25);
+    last = now;
+    const walk = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
+    const strafe = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
+    const [fx, fy] = [Math.sin(pose.yaw), Math.cos(pose.yaw)];
+    if (ready && (walk || strafe)) {
+      const step = elapsed * 1.4 / Math.hypot(walk, strafe);
+      pose.x += step * (walk * fx + strafe * fy);
+      pose.y += step * (walk * fy - strafe * fx);
+    }
+    if (ready && renderer) {
+      renderer.draw(pose, fx, fy);
+      frames++;
+      if (now - statsAt >= 1000) {
+        const fps = Math.round(frames * 1000 / (now - statsAt));
+        stats.textContent = `${distance} m view distance · ${fps} fps`;
+        stats.hidden = false;
+        statsAt = now;
+        frames = 0;
+      }
+    } else {
+      statsAt = now;
+    }
+
+    const interval = ready ? (renderer ? 250 : 50) : 500;
+    if (pending || now - requestedAt < interval) continue;
+    requestedAt = now;
+    pending = true;
+    const chunk = {x: Math.floor(pose.x / 16), y: Math.floor(pose.y / 16)};
+    refresh({
+      request: {...world, chunk},
+      forward: [fx, fy],
+      pitch: pose.pitch,
+      position: [pose.x, pose.y, 1.65],
+      revision,
+    }).catch(reason => { error = reason; }).finally(() => { pending = false; });
+  }
+}
+
+async function start(resume) {
+  form.elements.prompt.disabled = true;
+  form.querySelector('button').disabled = true;
+  statusLine.textContent = resume ? 'Opening your world…' : 'Planning the opening view…';
+  try {
+    if (resume) {
+      const response = await request('opening/' + encodeURIComponent(resume));
+      const {world, opening} = await response.json();
+      form.elements.prompt.value = world.world_prompt;
+      const position = ['x', 'y'].map(key => parseFloat(page.searchParams.get(key)));
+      await explore(world, opening, position.every(Number.isFinite) ? position : null);
+    } else {
+      const world = {world_id: 'walk-' + crypto.randomUUID(), world_prompt: form.elements.prompt.value.trim()};
+      const response = await request('opening', world);
+      const {opening} = await response.json();
+      await explore(world, opening);
+    }
+  } catch (error) {
+    ready = false;
+    keys.clear();
+    stats.hidden = true;
+    statusLine.textContent = error.message;
+    form.elements.prompt.disabled = false;
+    form.querySelector('button').disabled = false;
+  }
+}
+
+form.addEventListener('submit', event => {
+  event.preventDefault();
+  start();
+});
+const resume = page.searchParams.get('world_id');
+if (resume) start(resume);
+</script>
+</html>

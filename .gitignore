@@ -1,0 +1,17 @@
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+runs/
+/models/
+config.local.json
+.env
+.env.*
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+.DS_Store
+
+# Local scratch folder for files removed from the release; delete it, never commit it.
+_to_delete/

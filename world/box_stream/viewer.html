@@ -1,0 +1,225 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JiT-World · Live view</title>
+<style>
+  :root { color-scheme: dark; font-family: system-ui, sans-serif; background: #101719; color: #f0f3ee; }
+  * { box-sizing: border-box; }
+  body { margin: 0; }
+  main { width: min(960px, calc(100% - 32px)); margin: clamp(24px, 5vw, 56px) auto; }
+  header { display: flex; align-items: baseline; justify-content: space-between; flex-wrap: wrap; gap: 8px 24px; }
+  h1 { letter-spacing: -.045em; font-size: clamp(24px, 4vw, 36px); margin: 0 0 12px; }
+  #progress, #status { color: #bdccc4; font-size: 14px; font-variant-numeric: tabular-nums; }
+  video { width: 100%; display: block; aspect-ratio: 832 / 480; background: #080d0e; border-radius: 12px; }
+  .controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 16px 0 8px; }
+  button { display: inline-flex; align-items: center; gap: 8px; border: 1px solid #415650; border-radius: 8px;
+    background: #1e302c; color: #f0f3ee; font: inherit; padding: 10px 13px; cursor: pointer; }
+  #start { background: #bae4ad; color: #17251a; border-color: transparent; font-weight: 650; }
+  button:disabled { opacity: .45; cursor: default; }
+  button:focus-visible { outline: 2px solid #bde9ab; outline-offset: 3px; }
+  [hidden] { display: none !important; }
+  #video:not([controls]) { cursor: grab; touch-action: none; }
+  #hint { color: #bdccc4; font-size: 14px; }
+  #status { min-height: 1.6em; margin-top: 12px; }
+</style>
+<main>
+  <header><h1>JiT-World</h1><span id="progress"></span></header>
+  <video id="video" tabindex="0" muted playsinline poster="/opening.png" aria-label="Live generated video"></video>
+  <div class="controls" aria-label="Camera controls">
+    <button id="start" disabled>Start</button>
+    <button id="finish" hidden disabled>Finish and save</button>
+  </div>
+  <p id="hint">Click or drag the video to look around. Hold WASD to walk. Release the keys to stop.</p>
+  <p id="status" role="status" aria-live="polite">Connecting…</p>
+</main>
+<script>
+const video = document.querySelector('#video');
+const progress = document.querySelector('#progress');
+const status = document.querySelector('#status');
+const start = document.querySelector('#start');
+const finish = document.querySelector('#finish');
+const hint = document.querySelector('#hint');
+const keys = new Set();
+const movementKeys = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD']);
+const blockSeconds = 17 / 24;
+let present, pending = false, media, buffer, appended = 0;
+let drag, lastLook = -Infinity, lastFrame = performance.now();
+let motion = {forward_m: 0, strafe_m: 0, yaw_delta: 0, pitch_delta: 0};
+let held = 0;
+let notice;
+
+async function json(path, options) {
+  const response = await fetch(path, { cache: 'no-store', ...options });
+  if (!response.ok) throw new Error((await response.json()).detail);
+  return response.json();
+}
+
+function paint() {
+  if (!present) return;
+  const { ready, next_block: next, total_blocks: total, complete, finishing, manifest } = present;
+  const count = manifest?.segments.length ?? 0;
+  progress.textContent = complete ? `${count} video blocks saved` : `${count} / ${total} video blocks`;
+  start.hidden = next > 0;
+  start.disabled = pending || !ready;
+  finish.hidden = next === 0 || complete || finishing;
+  finish.disabled = pending || !ready;
+  hint.hidden = complete;
+  if (complete) {
+    status.textContent = 'Session complete.';
+    video.controls = true;
+    if (document.pointerLockElement === video) document.exitPointerLock();
+  } else if (notice) status.textContent = notice;
+  else if (finishing) status.textContent = 'Saving the video…';
+  else if (pending || !ready) status.textContent = 'Generating the current view…';
+  else if (!next) status.textContent = 'Start to generate the opening view.';
+  else status.textContent = 'Waiting for input';
+}
+
+async function steer(command, movement = {}) {
+  if (!present?.ready || pending) return;
+  pending = true;
+  notice = undefined;
+  paint();
+  try {
+    const action = await json('/api/control', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({command, ...movement}) });
+    if (action.next_block > present.next_block) {
+      present = { ...present, ready: false, next_block: action.next_block, finishing: action.finishing };
+    }
+  } catch (error) {
+    notice = error.message;
+  } finally {
+    pending = false;
+    paint();
+  }
+}
+
+start.addEventListener('click', () => steer('start'));
+finish.addEventListener('click', () => steer('finish'));
+
+function exploring() {
+  return present?.next_block > 0 && !present.complete && !present.finishing;
+}
+
+window.addEventListener('keydown', event => {
+  if (!exploring() || !movementKeys.has(event.code) || event.ctrlKey || event.metaKey || event.altKey) return;
+  event.preventDefault();
+  keys.add(event.code);
+});
+window.addEventListener('keyup', event => keys.delete(event.code));
+window.addEventListener('blur', () => keys.clear());
+
+function look(dx, dy) {
+  if (!exploring() || (!dx && !dy)) return;
+  motion.yaw_delta = Math.max(-45, Math.min(45, motion.yaw_delta + dx * 0.16));
+  motion.pitch_delta = Math.max(-45, Math.min(45, motion.pitch_delta - dy * 0.16));
+  lastLook = performance.now();
+}
+
+video.addEventListener('pointerdown', event => {
+  if (!exploring() || event.button !== 0 || document.pointerLockElement === video) return;
+  video.focus();
+  video.setPointerCapture(event.pointerId);
+  drag = {x: event.clientX, y: event.clientY, moved: false};
+});
+video.addEventListener('pointermove', event => {
+  if (!drag) return;
+  const dx = event.clientX - drag.x;
+  const dy = event.clientY - drag.y;
+  drag.x = event.clientX;
+  drag.y = event.clientY;
+  drag.moved ||= Boolean(dx || dy);
+  look(dx, dy);
+});
+video.addEventListener('pointerup', async () => {
+  const click = drag && !drag.moved;
+  drag = undefined;
+  if (click && video.requestPointerLock) {
+    try { await video.requestPointerLock(); } catch { hint.textContent = 'Drag to look around · WASD to walk'; }
+  }
+});
+video.addEventListener('pointercancel', () => { drag = undefined; });
+document.addEventListener('mousemove', event => {
+  if (document.pointerLockElement === video) look(event.movementX, event.movementY);
+});
+document.addEventListener('pointerlockchange', () => {
+  hint.textContent = document.pointerLockElement === video
+    ? 'Mouse to look around · Hold WASD to walk · Release to stop · Esc to free the mouse'
+    : 'Click or drag the video to look around. Hold WASD to walk. Release the keys to stop.';
+});
+
+function drive(now) {
+  const elapsed = Math.min((now - lastFrame) / 1000, 0.05);
+  lastFrame = now;
+  if (!present?.complete) requestAnimationFrame(drive);
+  if (!exploring()) return;
+  const walk = Number(keys.has('KeyW')) - Number(keys.has('KeyS'));
+  const strafe = Number(keys.has('KeyD')) - Number(keys.has('KeyA'));
+  const active = Math.hypot(walk, strafe);
+  if (active) {
+    const duration = Math.min(elapsed, blockSeconds - held);
+    const step = 1.4 * duration / active;
+    motion.forward_m += walk * step;
+    motion.strafe_m += strafe * step;
+    held += duration;
+  }
+  const turned = motion.yaw_delta || motion.pitch_delta;
+  if (present.ready && !pending && (held >= blockSeconds || (!active && (held || (turned && now - lastLook >= 100))))) {
+    if (Object.values(motion).some(Boolean)) steer('move', motion);
+    motion = {forward_m: 0, strafe_m: 0, yaw_delta: 0, pitch_delta: 0};
+    held = 0;
+  }
+}
+
+async function append(name) {
+  const response = await fetch(`/stream/${name}`);
+  if (!response.ok) throw new Error('Could not load the video fragment.');
+  const fragment = await response.arrayBuffer();
+  await new Promise((resolve, reject) => {
+    function cleanup() {
+      buffer.removeEventListener('updateend', done);
+      buffer.removeEventListener('error', failed);
+    }
+    function done() { cleanup(); resolve(); }
+    function failed() { cleanup(); reject(new Error('Could not decode the video fragment.')); }
+    buffer.addEventListener('updateend', done);
+    buffer.addEventListener('error', failed);
+    try { buffer.appendBuffer(fragment); } catch (error) { cleanup(); reject(error); }
+  });
+}
+
+async function addVideo(manifest) {
+  if (!manifest?.segments.length) return;
+  if (!buffer) {
+    if (!window.MediaSource?.isTypeSupported(manifest.mime_type)) throw new Error('Use a browser that supports streamed H.264 video.');
+    media = new MediaSource();
+    await new Promise(resolve => {
+      media.addEventListener('sourceopen', resolve, { once: true });
+      video.src = URL.createObjectURL(media);
+    });
+    buffer = media.addSourceBuffer(manifest.mime_type);
+    await append(manifest.init_segment);
+  }
+  while (appended < manifest.segments.length) {
+    await append(manifest.segments[appended].url);
+    if (++appended === 1) video.play().catch(() => {});
+  }
+  if (manifest.complete && media.readyState === 'open') media.endOfStream();
+}
+
+async function poll() {
+  try {
+    const update = await json('/api/state');
+    await addVideo(update.manifest);
+    if (!present || update.next_block >= present.next_block) present = update;
+    paint();
+  } catch (error) {
+    status.textContent = error.message;
+  }
+  if (!present?.complete) setTimeout(poll, 150);
+}
+poll();
+requestAnimationFrame(drive);
+</script>
+</html>

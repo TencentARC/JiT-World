@@ -1,0 +1,51 @@
+{
+  "schema": "jit-world-request-v1",
+  "request_id": "garden-bench-right",
+  "prompt": "A realistic open grassy garden with a stone pavilion, a single white stone bench and a potted pink hydrangea. In one continuous shot, the camera pans left and then returns to the exact starting composition. While the camera looks away: The man has walked to a spot in the grass just to the right and in front of the stone bench. After the camera comes back he stands there facing the camera, wearing the same navy shirt and light cream trousers. The bench and flower pot stay fixed. Keep all unchanged objects in their original positions and preserve their shapes. No cuts.",
+  "objects": [
+    {
+      "track_id": "flower_pot",
+      "description": "terracotta planter filled with pink hydrangea flowers"
+    },
+    {
+      "track_id": "pavilion",
+      "description": "stone pavilion with a pitched slate roof and an open arched entrance"
+    },
+    {
+      "track_id": "person",
+      "description": "one man wearing a navy blue button-down shirt and light cream trousers"
+    },
+    {
+      "track_id": "stone_bench",
+      "description": "white stone bench"
+    },
+    {
+      "track_id": "side-rock",
+      "description": "small gray garden rock"
+    },
+    {
+      "track_id": "side-shrub",
+      "description": "rounded green shrub"
+    },
+    {
+      "track_id": "side-stone-edging",
+      "description": "low gray stone garden border"
+    },
+    {
+      "track_id": "side-tree-crown",
+      "description": "broad green tree canopy"
+    },
+    {
+      "track_id": "side-tree-trunk",
+      "description": "brown tree trunk"
+    }
+  ],
+  "annotation": "annotation.json",
+  "reference_image": "reference/reference.png",
+  "seed": 42,
+  "fps": 24,
+  "width": 832,
+  "height": 480,
+  "video_frames": 238,
+  "blocks": 14
+}
